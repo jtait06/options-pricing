@@ -33,5 +33,5 @@ def black_scholes_put(S, K, T, r, sigma):
 
     return P
 
-print( black_scholes_put(100, 100, 0.5, 0.05, 0.20) ) 
+#print( black_scholes_put(100, 100, 0.5, 0.05, 0.20) ) 
 
