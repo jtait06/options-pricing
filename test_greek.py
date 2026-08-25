@@ -1,9 +1,9 @@
-#Tests for the analytical Greeks in greeks.py.
+"""Tests for the analytical Greeks in greeks.py.
  
-#Strategy: every analytical formula is checked twice — once against a known
-#value, and once against an independent numerical bump-and-reprice. Two routes
-#agreeing is much stronger evidence than either alone.
-
+Strategy: every analytical formula is checked twice — once against a known
+value, and once against an independent numerical bump-and-reprice. Two routes
+agreeing is much stronger evidence than either alone.
+"""
  
 import numpy as np
 import pytest
@@ -215,3 +215,81 @@ def test_invalid_param_raises():
     """Bumping a parameter that does not exist fails loudly."""
     with pytest.raises(ValueError):
         numerical_greek(*BASE, param="volatility")
+ 
+ 
+# ---------------------------------------------------------------------------
+# Dividend yield (q)
+# ---------------------------------------------------------------------------
+ 
+DIV_CASES = [
+    (100, 100, 0.5, 0.05, 0.20, 0.02),
+    (100, 80, 1.0, 0.03, 0.30, 0.05),
+    (100, 130, 0.25, 0.05, 0.15, 0.01),
+    (50, 55, 2.0, 0.01, 0.45, 0.03),
+    (200, 190, 0.1, 0.06, 0.25, 0.015),
+]
+ 
+ 
+def test_q_zero_reproduces_original_values():
+    """Regression guard: q=0 must reproduce the pre-dividend results exactly.
+ 
+    This is the test that makes adding q safe. If someone mistypes a sign in
+    the dividend terms, the q=0 path should be untouched -- and if it is not,
+    this fails loudly.
+    """
+    assert delta_call(*BASE, q=0.0) == pytest.approx(delta_call(*BASE))
+    assert gamma(*BASE, q=0.0) == pytest.approx(0.027359, abs=1e-6)
+    assert vega(*BASE, q=0.0) == pytest.approx(27.3587, abs=1e-4)
+    assert theta_call(*BASE, q=0.0) == pytest.approx(-8.1160, abs=1e-4)
+    assert rho_call(*BASE, q=0.0) == pytest.approx(26.4424, abs=1e-4)
+ 
+ 
+@pytest.mark.parametrize("params", DIV_CASES)
+def test_dividend_greeks_match_numerical(params):
+    """Every dividend-adjusted Greek agrees with bumping the relevant input."""
+    S, K, T, r, sigma, q = params
+    kw = dict(q=q)
+ 
+    assert delta_call(*params) == pytest.approx(
+        numerical_greek(S, K, T, r, sigma, param="S", **kw), rel=1e-6)
+    assert delta_put(*params) == pytest.approx(
+        numerical_greek(S, K, T, r, sigma, param="S", option_type="put", **kw),
+        rel=1e-6)
+    assert gamma(*params) == pytest.approx(
+        numerical_gamma(S, K, T, r, sigma, **kw), rel=1e-6)
+    assert vega(*params) == pytest.approx(
+        numerical_greek(S, K, T, r, sigma, param="sigma", **kw), rel=1e-6)
+    assert theta_call(*params) == pytest.approx(
+        -numerical_greek(S, K, T, r, sigma, param="T", **kw), rel=1e-6)
+    assert theta_put(*params) == pytest.approx(
+        -numerical_greek(S, K, T, r, sigma, param="T", option_type="put", **kw),
+        rel=1e-6)
+    assert rho_call(*params) == pytest.approx(
+        numerical_greek(S, K, T, r, sigma, param="r", **kw), rel=1e-6)
+    assert rho_put(*params) == pytest.approx(
+        numerical_greek(S, K, T, r, sigma, param="r", option_type="put", **kw),
+        rel=1e-6)
+ 
+ 
+@pytest.mark.parametrize("params", DIV_CASES)
+def test_delta_parity_with_dividends(params):
+    """With dividends, delta_call - delta_put == exp(-qT), not 1."""
+    S, K, T, r, sigma, q = params
+    assert delta_call(*params) - delta_put(*params) == pytest.approx(
+        np.exp(-q * T))
+ 
+ 
+def test_dividends_move_prices_the_right_way():
+    """Dividends make calls cheaper and puts dearer.
+ 
+    The stock drops on each ex-date. A call holder does not receive the
+    dividend but suffers the drop; a put holder benefits from it.
+    """
+    from pricing import black_scholes_call, black_scholes_put
+    assert black_scholes_call(*BASE, q=0.03) < black_scholes_call(*BASE)
+    assert black_scholes_put(*BASE, q=0.03) > black_scholes_put(*BASE)
+ 
+ 
+def test_dividends_shrink_delta():
+    """Delta carries an exp(-qT) factor, so dividends shrink it."""
+    assert delta_call(*BASE, q=0.03) < delta_call(*BASE)

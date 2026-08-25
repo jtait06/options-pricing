@@ -315,3 +315,54 @@ def main():
  
 if __name__ == "__main__":
     main()
+ 
+ 
+# ---------------------------------------------------------------------------
+# Figure 6 — model vs market (requires a cached chain)
+# ---------------------------------------------------------------------------
+ 
+def plot_model_vs_market(compared, context, assumed_sigma):
+    """Model prices against market mids, and the errors by strike.
+ 
+    The top panel shows both price curves; they will look almost identical,
+    because option prices are dominated by intrinsic value. The bottom panel
+    shows the difference, which is where the story is: the errors are not
+    random noise but a smooth curve, and that curve is the volatility smile.
+    """
+    fig, (top, bottom) = plt.subplots(
+        2, 1, figsize=(10, 8), sharex=True,
+        gridspec_kw={"height_ratios": [2, 1]})
+ 
+    for option_type, colour in [("call", CALL_COLOUR), ("put", PUT_COLOUR)]:
+        subset = compared[compared["option_type"] == option_type]
+        if subset.empty:
+            continue
+        top.plot(subset["strike"], subset["mid"], "o", color=colour,
+                 markersize=4, label=f"{option_type} market mid")
+        top.plot(subset["strike"], subset["model_price"], "-", color=colour,
+                 alpha=0.6, label=f"{option_type} model")
+        bottom.plot(subset["strike"], subset["error"], "o-", color=colour,
+                    markersize=4, alpha=0.8, label=option_type)
+        bottom.fill_between(subset["strike"], -subset["spread"] / 2,
+                            subset["spread"] / 2, color=colour, alpha=0.12)
+ 
+    spot = context["spot"]
+    for ax in (top, bottom):
+        ax.axvline(spot, color="grey", linewidth=1, alpha=0.6)
+    bottom.axhline(0, color="grey", linewidth=1, alpha=0.6)
+ 
+    top.set_ylabel("Option price")
+    top.set_title(
+        f"{context.get('ticker', '')} model vs market "
+        f"(sigma = {assumed_sigma:.0%}, T = {context['T']:.3f}y)")
+    top.legend(fontsize=9)
+ 
+    bottom.set_xlabel("Strike")
+    bottom.set_ylabel("Model - market")
+    bottom.set_title(
+        "Errors are structured, not random: the shaded band is half the "
+        "bid-ask spread", fontsize=10)
+    bottom.legend(fontsize=9)
+ 
+    fig.tight_layout()
+    return _save(fig, "06_model_vs_market")

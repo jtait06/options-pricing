@@ -1,0 +1,2 @@
+ticker,spot,rate,dividend_yield,expiry,T,atm_vol
+TEST,500.0,0.042,0.011,synthetic,0.1643835616438356,0.16
